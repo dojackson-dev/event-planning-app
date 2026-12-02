@@ -428,7 +428,8 @@ export class VendorInvoicesService {
       )
       .eq('owner_account_id', ownerAccountId)
       .not('agreed_amount', 'is', null)
-      .gt('agreed_amount', 0);
+      .gt('agreed_amount', 0)
+      .is('owner_booking_invoice_deleted_at', null);
 
     if (bookings && bookings.length > 0) {
       // Find which bookings already have an invoice
@@ -1003,6 +1004,20 @@ export class VendorInvoicesService {
     // A client who already opened the payment page must not be able to pay an invoice that is gone.
     if (invoice.status !== 'draft' && invoice.stripe_checkout_session_id) {
       await this.settleOpenCheckout(invoice);
+    }
+
+    if (invoice.invoice_type === 'owner_booking' && invoice.vendor_booking_id) {
+      const { data: booking, error: bookingError } = await admin
+        .from('vendor_bookings')
+        .update({ owner_booking_invoice_deleted_at: new Date().toISOString() })
+        .eq('id', invoice.vendor_booking_id)
+        .eq('vendor_account_id', vendorAccountId)
+        .select('id')
+        .maybeSingle();
+
+      if (bookingError) throw new Error(bookingError.message);
+      if (!booking)
+        throw new NotFoundException('The linked vendor booking was not found');
     }
 
     const { error } = await admin

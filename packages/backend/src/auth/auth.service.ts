@@ -6,6 +6,7 @@ import {
 import { SupabaseService } from '../supabase/supabase.service';
 import { analytics } from '../analytics/heycatch';
 import { AuditService } from '../audit/audit.service';
+import { assertNoOutstandingInvoices } from '../common/account-delete-guard';
 import {
   RegisterDto,
   LoginDto,
@@ -369,6 +370,11 @@ export class AuthService {
     }
 
     const userId = userData.user.id;
+
+    await assertNoOutstandingInvoices(
+      this.supabaseService.getAdminClient(),
+      userId,
+    );
 
     await this.cleanupUserRelatedData(supabase, userId);
 

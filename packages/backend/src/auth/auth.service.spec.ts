@@ -1,6 +1,25 @@
 import { BadRequestException } from '@nestjs/common';
 import { AuthService } from './auth.service';
 
+/** An admin client whose every lookup finds nothing, so no invoices stand in the way of a delete. */
+function noInvoices(deleteUser: jest.Mock, rows: Record<string, any[]> = {}) {
+  return {
+    auth: { admin: { deleteUser } },
+    from: (table: string) => {
+      const chain: any = {
+        select: () => chain,
+        eq: () => chain,
+        in: () => chain,
+        neq: () => chain,
+        limit: () => chain,
+        then: (resolve: (v: unknown) => unknown) =>
+          resolve({ data: rows[table] ?? [], error: null }),
+      };
+      return chain;
+    },
+  };
+}
+
 describe('AuthService', () => {
   it('ignores schema-missing cleanup errors when deleting an account', async () => {
     const fromMock = jest.fn((table: string) => ({
@@ -30,13 +49,9 @@ describe('AuthService', () => {
       from: fromMock,
     };
 
-    const adminSupabase = {
-      auth: {
-        admin: {
-          deleteUser: jest.fn().mockResolvedValue({ error: null }),
-        },
-      },
-    };
+    const adminSupabase = noInvoices(
+      jest.fn().mockResolvedValue({ error: null }),
+    );
 
     const supabaseService = {
       setAuthContext: jest.fn().mockReturnValue(supabase),
@@ -69,13 +84,9 @@ describe('AuthService', () => {
       from: fromMock,
     };
 
-    const adminSupabase = {
-      auth: {
-        admin: {
-          deleteUser: jest.fn().mockResolvedValue({ error: null }),
-        },
-      },
-    };
+    const adminSupabase = noInvoices(
+      jest.fn().mockResolvedValue({ error: null }),
+    );
 
     const supabaseService = {
       setAuthContext: jest.fn().mockReturnValue(supabase),
@@ -122,15 +133,11 @@ describe('AuthService', () => {
       }),
     };
 
-    const adminSupabase = {
-      auth: {
-        admin: {
-          deleteUser: jest.fn().mockResolvedValue({
-            error: { message: 'Delete failed for some reason' },
-          }),
-        },
-      },
-    };
+    const adminSupabase = noInvoices(
+      jest.fn().mockResolvedValue({
+        error: { message: 'Delete failed for some reason' },
+      }),
+    );
 
     const supabaseService = {
       setAuthContext: jest.fn().mockReturnValue(supabase),
@@ -142,5 +149,35 @@ describe('AuthService', () => {
     await expect(service.deleteAccount('token-456')).rejects.toBeInstanceOf(
       BadRequestException,
     );
+  });
+
+  it('refuses to delete the account, and removes nothing, while invoices are still unpaid', async () => {
+    const fromMock = jest.fn();
+    const supabase = {
+      auth: {
+        getUser: jest.fn().mockResolvedValue({
+          data: { user: { id: 'user-owed' } },
+          error: null,
+        }),
+      },
+      from: fromMock,
+    };
+    const deleteUser = jest.fn().mockResolvedValue({ error: null });
+    const adminSupabase = noInvoices(deleteUser, {
+      vendor_accounts: [{ id: 'v1' }],
+      vendor_invoices: [{ id: 'unpaid' }],
+    });
+    const supabaseService = {
+      setAuthContext: jest.fn().mockReturnValue(supabase),
+      getAdminClient: jest.fn().mockReturnValue(adminSupabase),
+    };
+
+    const service = new AuthService(supabaseService as any);
+
+    await expect(service.deleteAccount('token-owed')).rejects.toThrow(
+      /invoices are unpaid/,
+    );
+    expect(fromMock).not.toHaveBeenCalled();
+    expect(deleteUser).not.toHaveBeenCalled();
   });
 });

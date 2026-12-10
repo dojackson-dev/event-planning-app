@@ -62,7 +62,8 @@ describe('owner-booking invoice deletion', () => {
     const service = new VendorInvoicesService(
       { getAdminClient: () => db } as unknown as SupabaseService,
       {
-        get: (_key: string, fallback?: string) => fallback,
+        get: (key: string, fallback?: string) =>
+          key === 'STRIPE_SECRET_KEY' ? 'sk_test_x' : fallback,
       } as unknown as ConfigService,
       {} as unknown as SmsNotificationsService,
     );

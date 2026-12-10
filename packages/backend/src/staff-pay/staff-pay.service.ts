@@ -558,4 +558,97 @@ export class StaffPayService {
       .select(SHIFT_SELECT);
     return this.publicShift(data?.[0] ?? (await this.byToken(token)));
   }
+
+  // ── Signed-in worker: their own shifts across every venue they work for ──
+
+  async myShifts(userId: string) {
+    const { data: members, error } = await this.admin
+      .from('staff_members')
+      .select('id, owner_id, name, is_active')
+      .eq('user_id', userId);
+    if (error) throw new BadRequestException(error.message);
+    if (!members?.length) return { venues: [], shifts: [] };
+
+    const { data: shifts } = await this.admin
+      .from('staff_shifts')
+      .select(
+        'id, staff_member_id, owner_id, title, shift_date, start_time, end_time, status, pay_type, rate, approved_amount, clock_token, event(id, name)',
+      )
+      .in(
+        'staff_member_id',
+        members.map((m: any) => m.id),
+      )
+      .order('shift_date', { ascending: false })
+      .limit(200);
+
+    const ownerIds = [...new Set(members.map((m: any) => m.owner_id))];
+    const { data: accounts } = await this.admin
+      .from('owner_accounts')
+      .select('primary_owner_id, business_name')
+      .in('primary_owner_id', ownerIds);
+    const venueName = new Map<string, string>(
+      (accounts ?? []).map((a: any) => [a.primary_owner_id, a.business_name]),
+    );
+
+    return {
+      venues: members.map((m: any) => ({
+        staff_member_id: m.id,
+        name: venueName.get(m.owner_id) ?? 'Venue',
+        is_active: m.is_active,
+      })),
+      shifts: (shifts ?? []).map((s: any) => ({
+        id: s.id,
+        venue_name: venueName.get(s.owner_id) ?? 'Venue',
+        title: s.title,
+        event_name: s.event?.name ?? null,
+        shift_date: s.shift_date,
+        start_time: s.start_time,
+        end_time: s.end_time,
+        status: s.status,
+        pay_type: s.pay_type,
+        rate: s.rate,
+        approved_amount: s.approved_amount,
+        clock_token: s.clock_token,
+      })),
+    };
+  }
+
+  /**
+   * A worker who is signed in opens their texted shift link and adds that roster entry to their account.
+   * Holding the link is the proof, the same as for clocking in.
+   */
+  async claimShiftLink(userId: string, token: string) {
+    const shift = await this.byToken(token);
+    const { data: member } = await this.admin
+      .from('staff_members')
+      .select('id, user_id')
+      .eq('id', shift.staff_member_id)
+      .maybeSingle();
+    if (!member) throw new NotFoundException('This link is not valid.');
+    if (member.user_id && member.user_id !== userId)
+      throw new ConflictException(
+        'These shifts are already linked to a different account.',
+      );
+
+    if (!member.user_id) {
+      const { error } = await this.admin
+        .from('staff_members')
+        .update({ user_id: userId, updated_at: new Date().toISOString() })
+        .eq('id', member.id)
+        .is('user_id', null);
+      if (error)
+        throw new BadRequestException('Could not link these shifts right now.');
+      // Someone else's claim may have landed first.
+      const { data: after } = await this.admin
+        .from('staff_members')
+        .select('user_id')
+        .eq('id', member.id)
+        .maybeSingle();
+      if (after?.user_id !== userId)
+        throw new ConflictException(
+          'These shifts are already linked to a different account.',
+        );
+    }
+    return { linked: true };
+  }
 }

@@ -172,7 +172,7 @@ export default function LoginPage() {
               </Link>
             </p>
             <p className="mt-2 text-xs text-gray-400">
-              Owners, vendors, promoters, and artists all sign in here. You&apos;ll be routed to your dashboard automatically.
+              Owners, vendors, promoters, artists and staff all sign in here. If you have more than one role, you&apos;ll pick where to go.
             </p>
           </div>
 

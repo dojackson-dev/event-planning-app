@@ -30,6 +30,7 @@ function getRoleDashboard(role: UserRole): string {
   if (role === UserRole.AFFILIATE) return '/sales-portal/dashboard'
   if (role === UserRole.PROMOTER)  return '/dashboard/promoter'
   if (role === UserRole.ARTIST)    return '/artist/dashboard'
+  if (role === UserRole.STAFF)     return '/staff'
   if (role === UserRole.ASSOCIATE) return '/dashboard'
   return '/dashboard'
 }

@@ -69,6 +69,24 @@ export class StaffPayController {
     return this.payouts.startSetup(token);
   }
 
+  // ── Signed-in worker (their own shifts only; the user id comes from the token) ──
+
+  @Get('me/shifts')
+  async myShifts(@Headers('authorization') auth: string) {
+    return this.staffPay.myShifts(await this.getUserId(auth));
+  }
+
+  @Post('me/claim')
+  async claimShiftLink(
+    @Headers('authorization') auth: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.staffPay.claimShiftLink(
+      await this.getUserId(auth),
+      typeof body?.token === 'string' ? body.token : '',
+    );
+  }
+
   // ── Venue owner ──
 
   @Get('members')

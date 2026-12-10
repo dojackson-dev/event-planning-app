@@ -2,7 +2,9 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import { useParams } from 'next/navigation'
+import Link from 'next/link'
 import { Loader2, AlertCircle, CheckCircle2, Clock, LogIn, LogOut } from 'lucide-react'
+import api from '@/lib/api'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'
 
@@ -34,6 +36,25 @@ export default function ClockPage() {
   const [loadError, setLoadError] = useState('')
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState('')
+  const [signedIn, setSignedIn] = useState(false)
+  const [claiming, setClaiming] = useState(false)
+  const [claimed, setClaimed] = useState(false)
+  const [claimError, setClaimError] = useState('')
+
+  useEffect(() => { setSignedIn(!!localStorage.getItem('access_token')) }, [])
+
+  const claim = async () => {
+    setClaiming(true)
+    setClaimError('')
+    try {
+      await api.post('/staff-pay/me/claim', { token })
+      setClaimed(true)
+    } catch (err: any) {
+      setClaimError(err?.response?.data?.message || 'We could not add this to your account. Please try again.')
+    } finally {
+      setClaiming(false)
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -152,6 +173,29 @@ export default function ClockPage() {
 
           {actionError && <p className="mt-4 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{actionError}</p>}
         </div>
+
+        {signedIn && (
+          <div className="mt-4 text-center text-sm text-gray-600">
+            {claimed ? (
+              <p>
+                Added to your account. <Link href="/staff" className="font-medium text-primary-600 hover:underline">Open My shifts</Link>
+              </p>
+            ) : (
+              <>
+                <p className="mb-2">Signed in to EventEcos? Add your shifts to your account so you can choose Staff when you sign in.</p>
+                <button
+                  type="button"
+                  onClick={claim}
+                  disabled={claiming}
+                  className="px-4 py-2 text-sm font-medium text-primary-700 bg-white border border-primary-200 hover:bg-primary-50 rounded-lg disabled:opacity-60"
+                >
+                  {claiming ? 'Adding…' : 'Add to my account'}
+                </button>
+              </>
+            )}
+            {claimError && <p role="alert" className="mt-2 text-red-600">{claimError}</p>}
+          </div>
+        )}
 
         <p className="text-xs text-gray-400 text-center mt-6">Powered by EventEcos</p>
       </div>

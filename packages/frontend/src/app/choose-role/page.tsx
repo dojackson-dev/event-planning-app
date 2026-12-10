@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/contexts/AuthContext'
 import { UserRole } from '@/types'
-import { Building2, Store, ArrowRight, Megaphone, Mic2, Users } from 'lucide-react'
+import { Building2, Store, ArrowRight, Megaphone, Mic2, Users, CalendarClock } from 'lucide-react'
 
 const ROLE_CONFIG: Record<string, {
   label: string
@@ -45,6 +45,14 @@ const ROLE_CONFIG: Record<string, {
     color: 'text-pink-600',
     border: 'border-pink-200',
     hover: 'hover:border-pink-500 hover:bg-pink-50',
+  },
+  [UserRole.STAFF]: {
+    label: 'Staff',
+    description: 'See your shifts, clock in and out, and check on your pay.',
+    icon: <CalendarClock className="w-10 h-10" />,
+    color: 'text-teal-600',
+    border: 'border-teal-200',
+    hover: 'hover:border-teal-500 hover:bg-teal-50',
   },
   [UserRole.ASSOCIATE]: {
     label: 'Team Member',

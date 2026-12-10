@@ -8,6 +8,7 @@ export enum UserRole {
   OWNER = 'owner',
   PLANNER = 'planner',
   PROMOTER = 'promoter',
+  STAFF = 'staff',
   VENDOR = 'vendor',
 }
 

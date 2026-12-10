@@ -14,7 +14,7 @@
 
 import { useAuth } from '@/contexts/AuthContext'
 import { UserRole } from '@/types'
-import { Building2, Store, RefreshCcw, Megaphone, Mic2 } from 'lucide-react'
+import { Building2, Store, RefreshCcw, Megaphone, Mic2, CalendarClock } from 'lucide-react'
 
 const ROLE_META: Record<string, { label: string; shortLabel: string; icon: React.ReactNode; accent: string }> = {
   [UserRole.OWNER]: {
@@ -40,6 +40,12 @@ const ROLE_META: Record<string, { label: string; shortLabel: string; icon: React
     shortLabel: 'Artist',
     icon: <Mic2 className="w-4 h-4" />,
     accent: 'text-blue-600',
+  },
+  [UserRole.STAFF]: {
+    label: 'Staff',
+    shortLabel: 'Staff',
+    icon: <CalendarClock className="w-4 h-4" />,
+    accent: 'text-teal-600',
   },
 }
 

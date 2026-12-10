@@ -14,6 +14,7 @@ import { AffiliatesService } from '../affiliates/affiliates.service';
 import { MailService } from '../mail/mail.service';
 import { analytics } from '../analytics/heycatch';
 import { AuditService } from '../audit/audit.service';
+import { userIsStaff } from '../staff-pay/staff-account';
 import {
   OwnerSignupDto,
   OwnerLoginDto,
@@ -316,6 +317,16 @@ export class AuthFlowService {
     const roles = this.getUserRoles(
       dbUser ?? { role: authUser.user_metadata?.role ?? 'owner' },
     );
+    if (
+      !roles.includes('staff') &&
+      (await userIsStaff(adminClient, {
+        id: authUser.id,
+        email: authUser.email,
+        emailConfirmed: !!authUser.email_confirmed_at,
+      }))
+    ) {
+      roles.push('staff');
+    }
     return { id: authUser.id, email: authUser.email, roles };
   }
 
@@ -953,6 +964,17 @@ export class AuthFlowService {
     };
 
     const roles = this.getUserRoles(user);
+    // Staff is worked out from the venue's roster, not stored on the user, so it can't go stale.
+    if (
+      !roles.includes('staff') &&
+      (await userIsStaff(adminClient, {
+        id: authData.user.id,
+        email: authData.user.email,
+        emailConfirmed: !!authData.user.email_confirmed_at,
+      }))
+    ) {
+      roles.push('staff');
+    }
 
     // Fetch owner subscription status if user is an owner
     let subscriptionStatus: string | null = null;

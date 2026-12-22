@@ -95,6 +95,37 @@ const clock = (v: unknown, field: string): string | null | undefined => {
   return v.slice(0, 5);
 };
 
+/** A shift dated after tomorrow has not happened yet, so no hours can be entered for it. */
+export function isFutureShift(shiftDate: string, nowMs: number): boolean {
+  return shiftDate > isoDay(nowMs + dayMs);
+}
+
+/**
+ * Minutes between a start and end time on the shift date. An end earlier than the start means the shift
+ * ran past midnight. Anything over 16 hours is sent back, since that is nearly always a typo.
+ */
+export function minutesFromTimes(start: unknown, end: unknown): number {
+  const from = clock(start, 'Start time');
+  const to = clock(end, 'End time');
+  if (!from || !to)
+    throw new BadRequestException(
+      'Enter when you started and when you finished.',
+    );
+  const toMinutes = (t: string) =>
+    Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+  if (from === to)
+    throw new BadRequestException(
+      'The start and end times cannot be the same.',
+    );
+  let minutes = toMinutes(to) - toMinutes(from);
+  if (minutes < 0) minutes += 24 * 60;
+  if (minutes > LONG_SHIFT_MINUTES)
+    throw new BadRequestException(
+      'That is over 16 hours. Check the times, or ask your manager to enter the hours.',
+    );
+  return minutes;
+}
+
 export interface MemberFields {
   name?: string;
   phone?: string;

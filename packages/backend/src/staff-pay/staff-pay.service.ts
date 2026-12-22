@@ -12,6 +12,8 @@ import {
   LONG_SHIFT_MINUTES,
   PayType,
   minutesBetween,
+  minutesFromTimes,
+  isFutureShift,
   parseApprovedMinutes,
   sanitizeMember,
   sanitizeShift,
@@ -205,10 +207,12 @@ export class StaffPayService {
 
   /** Adds the hours worked so far and the amount the shift would pay, for the manager's screen. */
   private withTotals(shift: any) {
-    const worked =
+    const clocked =
       shift.clock_in_at && shift.clock_out_at
         ? minutesBetween(shift.clock_in_at, shift.clock_out_at)
         : null;
+    // Hours the worker entered for a shift they did not clock stand in for clock times.
+    const worked = shift.reported_minutes ?? clocked;
     const minutes = shift.approved_minutes ?? worked;
     const amount =
       shift.approved_amount ??
@@ -305,7 +309,7 @@ export class StaffPayService {
     const where = eventName ?? shift.event?.name;
     return this.sms.sendOne(
       member?.phone,
-      `Eventecos Shifts\nHi ${first}, you are scheduled: ${shift.title}${where ? ` (${where})` : ''}, ${when}. Clock in and out with this link: ${this.clockLink(shift.clock_token)}`,
+      `Eventecos Shifts\nHi ${first}, you are scheduled: ${shift.title}${where ? ` (${where})` : ''}, ${when}. Clock in and out with this link: ${this.clockLink(shift.clock_token)}\nSee all your shifts and pay: ${this.frontendUrl}/staff`,
     );
   }
 
@@ -386,20 +390,27 @@ export class StaffPayService {
     const shift = await this.ownShift(ownerId, id);
     const minutesInput = parseApprovedMinutes(input?.minutes);
     const flat = shift.pay_type === 'flat';
+    const notStarted = ['scheduled', 'clocked_in'].includes(shift.status);
+    // Hours the venue types in for a shift nobody clocked.
+    const venueEntered = !flat && minutesInput !== undefined && notStarted;
     const canApprove =
-      shift.status === 'submitted' ||
-      (flat && ['scheduled', 'clocked_in'].includes(shift.status));
+      shift.status === 'submitted' || (flat && notStarted) || venueEntered;
     if (!canApprove)
       throw new ConflictException(
         shift.status === 'approved' || shift.status === 'paid'
           ? 'This shift is already approved.'
           : 'This shift is not ready for approval yet.',
       );
+    if (venueEntered && isFutureShift(shift.shift_date, Date.now()))
+      throw new BadRequestException(
+        'This shift has not happened yet, so hours cannot be entered for it.',
+      );
 
     const worked =
-      shift.clock_in_at && shift.clock_out_at
+      shift.reported_minutes ??
+      (shift.clock_in_at && shift.clock_out_at
         ? minutesBetween(shift.clock_in_at, shift.clock_out_at)
-        : 0;
+        : 0);
     const minutes = minutesInput ?? worked;
     if (!flat && minutes <= 0)
       throw new BadRequestException(
@@ -502,6 +513,7 @@ export class StaffPayService {
       clock_in_at: shift.clock_in_at,
       clock_out_at: shift.clock_out_at,
       pay_type: shift.pay_type,
+      reported_minutes: shift.reported_minutes ?? null,
     };
   }
 
@@ -556,6 +568,52 @@ export class StaffPayService {
       .eq('id', shift.id)
       .eq('status', 'clocked_in')
       .select(SHIFT_SELECT);
+    return this.publicShift(data?.[0] ?? (await this.byToken(token)));
+  }
+
+  /**
+   * A worker who forgot to clock in or out enters when they started and finished. It goes to the venue
+   * as submitted hours, so nothing is paid until the venue approves it.
+   */
+  async submitHours(
+    token: string,
+    input: Record<string, unknown>,
+    nowMs: number = Date.now(),
+  ) {
+    const shift = await this.byToken(token);
+    if (shift.status === 'cancelled')
+      throw new ConflictException('This shift was cancelled.');
+    if (!['scheduled', 'clocked_in'].includes(shift.status))
+      throw new ConflictException(
+        'Your hours for this shift were already sent.',
+      );
+    if (shift.pay_type === 'flat')
+      throw new BadRequestException(
+        'This shift pays a flat fee, so no hours are needed. Your manager will approve it.',
+      );
+    if (isFutureShift(shift.shift_date, nowMs))
+      throw new BadRequestException(
+        'You can enter hours once the shift date has arrived.',
+      );
+    const minutes = minutesFromTimes(input?.start_time, input?.end_time);
+
+    const stamp = new Date(nowMs).toISOString();
+    const { data, error } = await this.admin
+      .from('staff_shifts')
+      .update({
+        status: 'submitted',
+        reported_minutes: minutes,
+        reported_at: stamp,
+        updated_at: stamp,
+      })
+      .eq('id', shift.id)
+      .eq('status', shift.status)
+      .select(SHIFT_SELECT);
+    if (error)
+      throw new BadRequestException(
+        'Could not save your hours. Please try again.',
+      );
+    // A second tap racing the first lands here and just sees the submitted shift.
     return this.publicShift(data?.[0] ?? (await this.byToken(token)));
   }
 

@@ -57,6 +57,14 @@ export class StaffPayController {
     return this.staffPay.clockOut(token);
   }
 
+  @Post('public/shift/:token/hours')
+  submitHours(
+    @Param('token') token: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.staffPay.submitHours(token, body);
+  }
+
   // ── Worker payout setup: public, the secret link is the credential ──
 
   @Get('public/payout-setup/:token')

@@ -11,6 +11,8 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'
 interface PublicShift {
   worker_first_name: string
   title: string
+  pay_type: 'hourly' | 'flat'
+  reported_minutes: number | null
   event_name: string | null
   shift_date: string
   start_time: string | null
@@ -40,6 +42,30 @@ export default function ClockPage() {
   const [claiming, setClaiming] = useState(false)
   const [claimed, setClaimed] = useState(false)
   const [claimError, setClaimError] = useState('')
+  const [startTime, setStartTime] = useState('')
+  const [endTime, setEndTime] = useState('')
+  const [hoursBusy, setHoursBusy] = useState(false)
+  const [hoursError, setHoursError] = useState('')
+
+  const sendHours = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setHoursBusy(true)
+    setHoursError('')
+    try {
+      const res = await fetch(`${API_URL}/staff-pay/public/shift/${token}/hours`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ start_time: startTime, end_time: endTime }),
+      })
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(Array.isArray(body.message) ? body.message.join(' ') : body.message || 'That did not work. Please try again.')
+      setShift(body)
+    } catch (err) {
+      setHoursError((err as Error).message)
+    } finally {
+      setHoursBusy(false)
+    }
+  }
 
   useEffect(() => { setSignedIn(!!localStorage.getItem('access_token')) }, [])
 
@@ -105,6 +131,10 @@ export default function ClockPage() {
   }
 
   const done = ['submitted', 'approved', 'paid'].includes(shift.status)
+  // The server allows entering hours once the shift date has arrived (with a day's grace for time zones).
+  const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+  const canEnterHours =
+    shift.pay_type === 'hourly' && (shift.status === 'scheduled' || shift.status === 'clocked_in') && shift.shift_date <= tomorrow
 
   return (
     <div className="min-h-screen bg-gray-50 px-4 py-8">
@@ -174,6 +204,29 @@ export default function ClockPage() {
           {actionError && <p className="mt-4 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">{actionError}</p>}
         </div>
 
+        {canEnterHours && (
+          <details className="mt-4 bg-white rounded-2xl shadow-sm border border-gray-200 p-4 text-sm">
+            <summary className="cursor-pointer font-medium text-gray-700">Forgot to clock in or out? Enter your hours</summary>
+            <form onSubmit={sendHours} className="mt-3 space-y-3">
+              <p className="text-gray-500">Enter when you started and when you finished. Your manager checks them and approves them before you are paid.</p>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block text-xs font-medium text-gray-600">
+                  Started
+                  <input type="time" required value={startTime} onChange={e => setStartTime(e.target.value)} className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+                </label>
+                <label className="block text-xs font-medium text-gray-600">
+                  Finished
+                  <input type="time" required value={endTime} onChange={e => setEndTime(e.target.value)} className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
+                </label>
+              </div>
+              {hoursError && <p role="alert" className="text-red-600 bg-red-50 rounded-lg px-3 py-2">{hoursError}</p>}
+              <button type="submit" disabled={hoursBusy} className="w-full py-2.5 bg-primary-600 hover:bg-primary-700 text-white font-medium rounded-lg disabled:opacity-60">
+                {hoursBusy ? 'Sending…' : 'Send my hours'}
+              </button>
+            </form>
+          </details>
+        )}
+
         {signedIn && (
           <div className="mt-4 text-center text-sm text-gray-600">
             {claimed ? (
@@ -197,7 +250,13 @@ export default function ClockPage() {
           </div>
         )}
 
-        <p className="text-xs text-gray-400 text-center mt-6">Powered by EventEcos</p>
+        <p className="text-center text-sm mt-6">
+          <Link href={signedIn ? '/staff' : '/login'} className="font-medium text-primary-600 hover:underline">
+            {signedIn ? 'See all my shifts and pay' : 'Sign in to see all my shifts and pay'}
+          </Link>
+        </p>
+
+        <p className="text-xs text-gray-400 text-center mt-4">Powered by EventEcos</p>
       </div>
     </div>
   )

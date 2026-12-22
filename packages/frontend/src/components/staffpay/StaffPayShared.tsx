@@ -34,6 +34,7 @@ export interface Shift {
   clock_out_at: string | null
   worked_minutes: number | null
   approved_minutes: number | null
+  reported_minutes: number | null
   amount: number | null
   needs_review: boolean
   clock_link: string
@@ -45,6 +46,16 @@ export interface EventOption { id: string; name: string; date?: string }
 
 export const money = (n: number | null | undefined) => `$${Number(n ?? 0).toFixed(2)}`
 export const hours = (m: number | null | undefined) => (m === null || m === undefined ? '' : `${(m / 60).toFixed(2)} h`)
+
+/** Same one-day allowance the server uses: a shift dated after tomorrow has not happened yet. */
+const hasHappened = (shiftDate: string) => shiftDate <= new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+
+/** Hours can be approved once submitted, and the venue can also enter them for a shift nobody clocked. */
+export const canApprove = (s: Shift) =>
+  s.status === 'submitted' ||
+  ((s.status === 'scheduled' || s.status === 'clocked_in') && (s.pay_type === 'flat' || hasHappened(s.shift_date)))
+export const approveLabel = (s: Shift) =>
+  s.status === 'submitted' || s.pay_type === 'flat' ? 'Review & approve' : 'Enter hours'
 export const fmtDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 export const fmtTime = (t: string | null) => {
   if (!t) return ''
@@ -189,6 +200,7 @@ export function ShiftModal({ members, events = [], fixedEvent, onClose, onDone }
 
 export function ApproveModal({ shift, onClose, onDone }: { shift: Shift; onClose: () => void; onDone: () => void }) {
   const flat = shift.pay_type === 'flat'
+  const unclocked = !flat && shift.status !== 'submitted'
   const [hoursText, setHoursText] = useState(shift.worked_minutes !== null && !shift.needs_review ? (shift.worked_minutes / 60).toFixed(2) : '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -210,7 +222,7 @@ export function ApproveModal({ shift, onClose, onDone }: { shift: Shift; onClose
   }
 
   return (
-    <Modal title={`Approve ${shift.staff_members?.name ?? 'shift'}`} onClose={onClose}>
+    <Modal title={`${unclocked ? 'Enter hours for' : 'Approve'} ${shift.staff_members?.name ?? 'shift'}`} onClose={onClose}>
       <form onSubmit={submit} className="space-y-3">
         <p className="text-sm text-gray-600">{shift.title} · {fmtDate(shift.shift_date)}</p>
         {flat ? (
@@ -222,6 +234,8 @@ export function ApproveModal({ shift, onClose, onDone }: { shift: Shift; onClose
                 Clocked {new Date(shift.clock_in_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} to {new Date(shift.clock_out_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
               </p>
             )}
+            {shift.reported_minutes !== null && <p className="text-xs text-blue-700 bg-blue-50 rounded-lg px-3 py-2">{shift.staff_members?.name ?? 'The worker'} entered {hours(shift.reported_minutes)} themselves (no clock times). Check it before approving.</p>}
+            {unclocked && <p className="text-xs text-gray-500">Nobody clocked this shift. Enter the hours worked and it is approved right away.</p>}
             {shift.needs_review && <p className="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2">This ran over 16 hours, which usually means a missed clock-out. Enter the correct hours.</p>}
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-1">Hours to pay</label>

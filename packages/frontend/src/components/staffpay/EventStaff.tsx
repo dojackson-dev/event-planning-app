@@ -5,7 +5,7 @@ import Link from 'next/link'
 import api from '@/lib/api'
 import { Plus, Loader2, Send, Copy, Check, Users, AlertTriangle } from 'lucide-react'
 import {
-  ShiftModal, ApproveModal, money, hours, fmtDate, fmtTime, errorText, STATUS_STYLE, STATUS_LABEL,
+  ShiftModal, ApproveModal, canApprove, approveLabel, money, hours, fmtDate, fmtTime, errorText, STATUS_STYLE, STATUS_LABEL,
   type Member, type Shift, type FixedEvent,
 } from '@/components/staffpay/StaffPayShared'
 
@@ -95,8 +95,8 @@ export default function EventStaff({ event }: { event: FixedEvent }) {
                 <span className={`text-xs font-medium rounded-full px-2.5 py-1 ${STATUS_STYLE[s.status]}`}>{STATUS_LABEL[s.status]}</span>
               </div>
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {(s.status === 'submitted' || (s.pay_type === 'flat' && (s.status === 'scheduled' || s.status === 'clocked_in'))) && (
-                  <button type="button" onClick={() => setApproving(s)} className="inline-flex items-center gap-1 text-xs text-green-700 hover:bg-green-50 rounded px-2 py-1"><Check className="w-3 h-3" /> Review &amp; approve</button>
+                {canApprove(s) && (
+                  <button type="button" onClick={() => setApproving(s)} className="inline-flex items-center gap-1 text-xs text-green-700 hover:bg-green-50 rounded px-2 py-1"><Check className="w-3 h-3" /> {approveLabel(s)}</button>
                 )}
                 {(s.status === 'scheduled' || s.status === 'clocked_in') && (
                   <>

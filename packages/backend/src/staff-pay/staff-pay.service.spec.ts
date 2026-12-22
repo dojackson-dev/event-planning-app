@@ -97,6 +97,7 @@ describe('scheduling shifts', () => {
     expect(body).toContain(
       `https://www.eventecos.com/clock/${shifts[0].clock_token}`,
     );
+    expect(body).toContain('https://www.eventecos.com/staff');
     expect(shifts[0].clock_token).toMatch(/^[0-9a-f]{32}$/);
     expect(shifts[0].clock_token).not.toBe(shifts[1].clock_token);
   });

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import api from '@/lib/api'
 import {
   Modal, PayFields, ShiftModal, ApproveModal,
-  money, hours, fmtDate, fmtTime, errorText, STATUS_STYLE, STATUS_LABEL, inputClass,
+  money, hours, fmtDate, fmtTime, errorText, STATUS_STYLE, STATUS_LABEL, inputClass, canApprove, approveLabel,
   type PayType, type Status, type Member, type Shift, type EventOption,
 } from '@/components/staffpay/StaffPayShared'
 import { Plus, Loader2, X, Download, Send, Check, Copy, UserPlus, AlertTriangle, Users, Clock, Banknote, CreditCard, Landmark } from 'lucide-react'
@@ -238,8 +238,8 @@ export default function StaffPayPage() {
                         {s.needs_review && <span className="inline-flex items-center gap-1 text-amber-700 text-xs"><AlertTriangle className="w-3.5 h-3.5" /> Over 16 hours: check for a missed clock-out</span>}
                       </div>
                       <div className="mt-3 flex flex-wrap gap-2">
-                        {(s.status === 'submitted' || (s.pay_type === 'flat' && (s.status === 'scheduled' || s.status === 'clocked_in'))) && (
-                          <button onClick={() => setApproving(s)} className="inline-flex items-center gap-1 px-3 py-1.5 bg-green-600 text-white rounded-lg text-xs font-medium hover:bg-green-700"><Check className="w-3.5 h-3.5" /> Review &amp; approve</button>
+                        {canApprove(s) && (
+                          <button onClick={() => setApproving(s)} className="inline-flex items-center gap-1 px-3 py-1.5 bg-green-600 text-white rounded-lg text-xs font-medium hover:bg-green-700"><Check className="w-3.5 h-3.5" /> {approveLabel(s)}</button>
                         )}
                         {(s.status === 'scheduled' || s.status === 'clocked_in') && (
                           <>

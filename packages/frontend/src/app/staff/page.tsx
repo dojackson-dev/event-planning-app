@@ -47,6 +47,7 @@ const isActive = (s: MyShift) => s.status === 'scheduled' || s.status === 'clock
 
 function ShiftCard({ shift }: { shift: MyShift }) {
   const status = STATUS[shift.status] ?? STATUS.scheduled
+  const today = new Date().toLocaleDateString('en-CA')
   const pay = shift.approved_amount != null
     ? `${money(shift.approved_amount)} approved`
     : shift.pay_type === 'hourly' ? `${money(shift.rate)}/hr` : `${money(shift.rate)} flat`
@@ -69,12 +70,22 @@ function ShiftCard({ shift }: { shift: MyShift }) {
         </p>
       </div>
       {isActive(shift) && (
-        <Link
-          href={`/clock/${shift.clock_token}`}
-          className="inline-flex items-center justify-center px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold rounded-lg"
-        >
-          {shift.status === 'clocked_in' ? 'Clock out' : 'Clock in'}
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href={`/clock/${shift.clock_token}`}
+            className="inline-flex items-center justify-center px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-semibold rounded-lg"
+          >
+            {shift.status === 'clocked_in' ? 'Clock out' : 'Clock in'}
+          </Link>
+          {shift.pay_type === 'hourly' && shift.shift_date < today && (
+            <Link
+              href={`/clock/${shift.clock_token}`}
+              className="inline-flex items-center justify-center px-4 py-2 bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-sm font-medium rounded-lg"
+            >
+              Enter hours
+            </Link>
+          )}
+        </div>
       )}
     </li>
   )

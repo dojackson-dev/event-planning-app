@@ -8,6 +8,7 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import { SmsNotificationsService } from '../messaging/sms-notifications.service';
 import { MailService } from '../mail/mail.service';
 import { SupabaseService } from '../supabase/supabase.service';
+import { insertInvoiceWithNumber } from '../common/invoice-number';
 
 export interface Estimate {
   id?: string;
@@ -885,52 +886,43 @@ export class EstimatesService {
 
     const items: EstimateItem[] = (estimate as any).items || [];
 
-    // Generate invoice number
-    const { data: latestInvoice } = await supabase
-      .from('invoices')
-      .select('invoice_number')
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    let nextNum = 1;
-    if (latestInvoice?.invoice_number) {
-      const m = latestInvoice.invoice_number.match(/INV-\d{4}-(\d+)/);
-      if (m) nextNum = parseInt(m[1], 10) + 1;
-    }
-    const invoiceNumber = `INV-${new Date().getFullYear()}-${String(nextNum).padStart(5, '0')}`;
-
     // Due date = 30 days from today
     const dueDate = new Date();
     dueDate.setDate(dueDate.getDate() + 30);
 
-    const { data: invoice, error: invErr } = await supabase
-      .from('invoices')
-      .insert({
-        invoice_number: invoiceNumber,
-        owner_id: estimate.owner_id,
-        created_by: userId,
-        event_id: estimate.event_id || null,
-        booking_id: estimate.booking_id || null,
-        intake_form_id: estimate.intake_form_id || null,
-        client_name: estimate.client_name || null,
-        client_email: estimate.client_email || null,
-        client_phone: estimate.client_phone || null,
-        subtotal: estimate.subtotal,
-        tax_rate: estimate.tax_rate,
-        tax_amount: estimate.tax_amount,
-        discount_amount: estimate.discount_amount,
-        total_amount: estimate.total_amount,
-        amount_paid: 0,
-        amount_due: estimate.total_amount,
-        status: 'draft',
-        issue_date: new Date().toISOString().split('T')[0],
-        due_date: dueDate.toISOString().split('T')[0],
-        notes: estimate.notes || null,
-        terms: estimate.terms || null,
-      })
-      .select()
-      .single();
+    // Numbers are read with the admin client: the caller's client only sees their own invoices.
+    const admin = this.supabaseService.getAdminClient();
+    const { data: invoice, error: invErr } = await insertInvoiceWithNumber(
+      admin,
+      (invoiceNumber) =>
+        supabase
+          .from('invoices')
+          .insert({
+            invoice_number: invoiceNumber,
+            owner_id: estimate.owner_id,
+            created_by: userId,
+            event_id: estimate.event_id || null,
+            booking_id: estimate.booking_id || null,
+            intake_form_id: estimate.intake_form_id || null,
+            client_name: estimate.client_name || null,
+            client_email: estimate.client_email || null,
+            client_phone: estimate.client_phone || null,
+            subtotal: estimate.subtotal,
+            tax_rate: estimate.tax_rate,
+            tax_amount: estimate.tax_amount,
+            discount_amount: estimate.discount_amount,
+            total_amount: estimate.total_amount,
+            amount_paid: 0,
+            amount_due: estimate.total_amount,
+            status: 'draft',
+            issue_date: new Date().toISOString().split('T')[0],
+            due_date: dueDate.toISOString().split('T')[0],
+            notes: estimate.notes || null,
+            terms: estimate.terms || null,
+          })
+          .select()
+          .single(),
+    );
 
     if (invErr) throw invErr;
 

@@ -14,6 +14,7 @@ import {
   stripeRegistrationRequired,
 } from '../common/stripe-connect-guard';
 import { randomUUID } from 'crypto';
+import { insertInvoiceWithNumber } from '../common/invoice-number';
 
 export interface Invoice {
   id?: string;
@@ -420,24 +421,6 @@ event!event_id(id, name, date),
       }
     }
 
-    // Generate unique invoice number — use maybeSingle so zero-rows case is handled gracefully
-    const { data: maxInvoice } = await adminClient
-      .from('invoices')
-      .select('invoice_number')
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    let nextNumber = 1;
-    if (maxInvoice?.invoice_number) {
-      const match = maxInvoice.invoice_number.match(/INV-\d{4}-(\d+)/);
-      if (match) {
-        nextNumber = parseInt(match[1], 10) + 1;
-      }
-    }
-
-    const invoiceNumber = `INV-${new Date().getFullYear()}-${String(nextNumber).padStart(5, '0')}`;
-
     // Calculate totals
     const { subtotal, taxAmount, totalAmount, amountDue } =
       this.calculateInvoiceTotals(
@@ -449,7 +432,7 @@ event!event_id(id, name, date),
     // Insert invoice using snake_case column names
     // Core required fields only — optional columns added below when non-null
     const insertPayload: any = {
-      invoice_number: invoiceNumber,
+      invoice_number: '', // set by insertInvoiceWithNumber
       owner_id: ownerId,
       created_by: userId,
       booking_id: invoiceData.booking_id || null,
@@ -502,11 +485,17 @@ event!event_id(id, name, date),
 
     let data: any, error: any;
 
-    ({ data, error } = await adminClient
-      .from('invoices')
-      .insert(insertPayload)
-      .select()
-      .single());
+    ({ data, error } = await insertInvoiceWithNumber(
+      adminClient,
+      (invoiceNumber) => {
+        insertPayload.invoice_number = invoiceNumber;
+        return adminClient
+          .from('invoices')
+          .insert(insertPayload)
+          .select()
+          .single();
+      },
+    ));
 
     // Column not found (schema cache miss or migration not run) — strip optional columns and retry
     if (error?.code === 'PGRST204') {
